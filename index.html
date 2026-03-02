@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fourier Force Oscillator · mass‑spring‑damper (modular)</title>
+    <!-- 3D library & plotting -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <!-- main style: pure CSS -->
+    <style>
+        /* === CSS reset & global === */
+        * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, system-ui, sans-serif; margin: 0; padding: 0; }
+        body { background: #0a0f1e; min-height: 100vh; display: flex; justify-content: center; }
+        .main-container { max-width: 1400px; width: 100%; padding: 1.5rem; }
+
+        /* === typography === */
+        h1 {
+            color: #e0e4ff; font-weight: 400; font-size: 2.2rem; margin: 0 0 0.3rem;
+            border-left: 5px solid #5a7dff; padding-left: 1.2rem;
+        }
+        .sub { color: #9aa8c7; margin-bottom: 2rem; font-size: 1rem; }
+        .fourier-badge {
+            background: #1e284a; border-radius: 40px; padding: 0.4rem 1.2rem;
+            color: #99aeff; display: inline-block; font-size: 0.9rem; margin-right: 1rem;
+        }
+        footer { text-align: right; color: #4b567c; margin-top: 1rem; font-size: 0.85rem; }
+
+        /* === panels & layout === */
+        .panel {
+            background: rgba(20, 28, 50, 0.75); backdrop-filter: blur(8px);
+            border: 1px solid #2f3b66; border-radius: 28px; padding: 1.6rem 2rem;
+            box-shadow: 0 20px 35px -8px rgba(0,0,0,0.7);
+        }
+        .grid-2col { display: grid; grid-template-columns: 1fr 1.2fr; gap: 2rem; margin-top: 2rem; }
+        .inputs-area { display: flex; flex-direction: column; gap: 1.5rem; }
+        .graph-container { background: #101624; border-radius: 22px; padding: 1rem; border: 1px solid #2d3858; }
+        .plot { width: 100%; height: 250px; }
+        .canvas-3d { width: 100%; height: 320px; border-radius: 18px; background: #0b0f1a; border: 1px solid #2f3b66; }
+
+        /* === form elements === */
+        .eqn-label { font-family: 'Courier New', monospace; color: #b7c2ff; font-size: 1.3rem; margin-bottom: 1rem; }
+        .eqn-label span { color: #ffb86b; }
+        .param-row { display: flex; flex-wrap: wrap; gap: 1.5rem 2rem; margin: 1.5rem 0 1rem; }
+        .param-item { min-width: 120px; }
+        .param-item label { display: block; color: #a3afd4; font-size: 0.8rem; text-transform: uppercase; }
+        .param-item input {
+            width: 120px; background: #1e2540; border: 1px solid #3e4a75;
+            color: white; padding: 0.4rem 0.8rem; border-radius: 40px; font-weight: 500;
+        }
+        .slider-container { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+        .slider-container label { color: #b7c2e3; width: 70px; }
+        input[type=range] {
+            flex: 1; min-width: 200px; height: 5px; background: #2d375c;
+            border-radius: 10px; -webkit-appearance: none;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 18px; height: 18px; background: #6d8aff;
+            border-radius: 50%; cursor: pointer; border: 2px solid white;
+        }
+        button {
+            background: #283153; border: none; color: white; padding: 0.7rem 1.8rem;
+            border-radius: 40px; font-size: 0.95rem; font-weight: 500; cursor: pointer;
+            border: 1px solid #4d62b0; transition: 0.15s; letter-spacing: 0.3px;
+        }
+        button:hover { background: #3450a0; border-color: #809cff; transform: scale(1.02); }
+        .btn-group { display: flex; gap: 0.8rem; margin: 1.2rem 0 0.5rem; flex-wrap: wrap; }
+
+        /* === info side === */
+        .info-side {
+            flex: 1; background: #131b30; border-radius: 28px; padding: 1rem;
+            border: 1px solid #2a3560;
+        }
+        .info-side div { color: #cddcff; }
+        #infoPanel { font-size:1.2rem; margin-top:0.8rem; color:#b3c6ff; }
+        #coefList { font-family: monospace; font-size:0.9rem; color:#a3b5f0; }
+    </style>
+</head>
+<body>
+<div class="main-container">
+    <h1>⚡ Fourier forced oscillation · mass‑spring‑damper</h1>
+    <div class="sub">decompose any periodic force & simulate real‑time 3D motion — <span class="fourier-badge"> F(t) = Σ aₙ cos(nωt) + bₙ sin(nωt) </span></div>
+
+    <!-- 2-column layout: left = inputs, right = 2D graphs -->
+    <div class="grid-2col">
+        <!-- LEFT: inputs area -->
+        <div class="inputs-area">
+            <div class="panel">
+                <div class="eqn-label">📐 <span>force input (Fourier series)</span></div>
+                <div style="display: flex; gap: 0.8rem; flex-wrap: wrap; margin-bottom: 1rem;">
+                    <input id="fInput" type="text" value="5*cos(2*t) + 2*sin(4*t) + 1.5*cos(6*t)" 
+                           style="flex:3; min-width: 250px; background:#1b2340; border:1px solid #3e4f88; color:white; padding:0.8rem 1.2rem; border-radius:50px; font-family: monospace; font-size:1rem;">
+                    <button id="parseBtn">update Fourier</button>
+                </div>
+                <div style="color:#afc1ff; font-size:0.9rem; margin-bottom:0.8rem;">⋮ supported: cos, sin, numbers, t, +, -, *, /</div>
+                
+                <!-- M, C, K inputs -->
+                <div style="background:#161e34; border-radius:20px; padding:1rem; margin: 1rem 0;">
+                    <div style="display:flex; justify-content:space-between; color:#b5c5ff;"><span>⚙️ M·x&quot; + C·x' + K·x = F(t)</span> <span id="coefIndicator" style="font-family: monospace;">M=2.0  C=0.8  K=12.0</span></div>
+                    <div class="param-row">
+                        <div class="param-item"><label>Mass (kg)</label><input id="mVal" type="number" value="2.0" step="0.1" min="0.3"></div>
+                        <div class="param-item"><label>Damping</label><input id="cVal" type="number" value="0.8" step="0.1" min="0"></div>
+                        <div class="param-item"><label>Spring (K)</label><input id="kVal" type="number" value="12.0" step="0.5" min="1"></div>
+                    </div>
+                </div>
+
+                <!-- quick sliders -->
+                <div style="margin: 1rem 0 0.5rem; color:#b1beec;">🎚️ quick harmonics sliders (override equation)</div>
+                <div class="slider-container"><label>a₁ (cos)</label><input type="range" id="a1s" min="-8" max="8" value="5" step="0.1"><span id="a1val" style="color:#aabefa;">5.0</span></div>
+                <div class="slider-container"><label>b₂ (sin)</label><input type="range" id="b2s" min="-8" max="8" value="2" step="0.1"><span id="b2val" style="color:#aabefa;">2.0</span></div>
+                <div class="slider-container"><label>a₃ (cos)</label><input type="range" id="a3s" min="-8" max="8" value="1.5" step="0.1"><span id="a3val" style="color:#aabefa;">1.5</span></div>
+                <div class="btn-group">
+                    <button id="applySlidersBtn">apply sliders as F(t)</button>
+                    <button id="resetDefaultBtn">reset default force</button>
+                </div>
+                <div style="margin-top: 0.8rem; color:#8d9edf; font-size:0.9rem;">⬇️ 2D: force & response · 3D: movable view</div>
+            </div>
+        </div>
+
+        <!-- RIGHT: 2D graphs -->
+        <div class="graph-container">
+            <div id="forcePlot" class="plot"></div>
+            <div id="responsePlot" class="plot" style="margin-top: 0.8rem;"></div>
+        </div>
+    </div>
+
+    <!-- bottom row: 3D canvas + info panel -->
+    <div style="margin-top: 1.5rem; display: flex; gap: 1rem; align-items: stretch;">
+        <div style="flex: 2; position: relative;" class="panel">
+            <div style="position: absolute; top: 12px; left: 25px; color: #b8c6ff; z-index:10; font-weight: 300;">🧪 3D mass‑spring (drag to rotate / pan)</div>
+            <div id="threeCanvas" class="canvas-3d"></div>
+        </div>
+        <div class="info-side">
+            <div>📊 steady state · amplitude & phase</div>
+            <div id="infoPanel">Xmax = <span id="ampDisp">0.00</span> m &nbsp;&nbsp; φ = <span id="phaseDisp">0.0</span>°</div>
+            <div style="color:#6b7db0; font-size:0.9rem; margin-top: 1rem;">Fourier coefficients (n=1..5)</div>
+            <div id="coefList">loading..</div>
+        </div>
+    </div>
+    <footer>↺ interactive Fourier force — movable 3D (OrbitControls included)</footer>
+</div>
+
+<!-- include OrbitControls from CDN for movable 3D -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+<!-- main JavaScript: separated logic -->
+<script>
+    (function() {
+        // ---------- DOM references ----------
+        const fInput = document.getElementById('fInput');
+        const parseBtn = document.getElementById('parseBtn');
+        const mInp = document.getElementById('mVal');
+        const cInp = document.getElementById('cVal');
+        const kInp = document.getElementById('kVal');
+        const coefIndicator = document.getElementById('coefIndicator');
+        const ampDisp = document.getElementById('ampDisp');
+        const phaseDisp = document.getElementById('phaseDisp');
+        const coefListDiv = document.getElementById('coefList');
+        const a1s = document.getElementById('a1s');
+        const b2s = document.getElementById('b2s');
+        const a3s = document.getElementById('a3s');
+        const a1val = document.getElementById('a1val');
+        const b2val = document.getElementById('b2val');
+        const a3val = document.getElementById('a3val');
+        const applySliders = document.getElementById('applySlidersBtn');
+        const resetBtn = document.getElementById('resetDefaultBtn');
+        const forcePlotDiv = document.getElementById('forcePlot');
+        const responsePlotDiv = document.getElementById('responsePlot');
+        const canvasDiv = document.getElementById('threeCanvas');
+
+        // ---------- state ----------
+        let currentForceExpr = "5*cos(2*t) + 2*sin(4*t) + 1.5*cos(6*t)";
+        let mass = 2.0, damp = 0.8, stiff = 12.0;
+        let latestDisplacement = 0;  // for 3D animation
+
+        // ---------- 3D globals ----------
+        let scene, camera, renderer, cube, springGroup, controls;
+
+        // ---------- helper: update M C K display ----------
+        function updateCoefIndicator() {
+            coefIndicator.innerText = `M=${mass.toFixed(2)}  C=${damp.toFixed(2)}  K=${stiff.toFixed(2)}`;
+        }
+
+        // ---------- Fourier extraction (simple regex for n=1..5) ----------
+        function extractCoeffsFromExpr(expr) {
+            let a = [0,0,0,0,0,0];
+            let b = [0,0,0,0,0,0];
+            try {
+                const cosMatches = expr.matchAll(/([+-]?\d*\.?\d+)\s*\*\s*cos\s*\(\s*(\d+)\s*\*\s*t\s*\)/gi);
+                for (let m of cosMatches) {
+                    let coeff = parseFloat(m[1]);
+                    let n = parseInt(m[2]);
+                    if (n >= 1 && n <= 5) a[n] = (a[n]||0) + coeff;
+                }
+                const sinMatches = expr.matchAll(/([+-]?\d*\.?\d+)\s*\*\s*sin\s*\(\s*(\d+)\s*\*\s*t\s*\)/gi);
+                for (let m of sinMatches) {
+                    let coeff = parseFloat(m[1]);
+                    let n = parseInt(m[2]);
+                    if (n >= 1 && n <= 5) b[n] = (b[n]||0) + coeff;
+                }
+            } catch(e) { console.warn("parse fallback"); }
+            return {a, b};
+        }
+
+        // ---------- compute response and update plots / info ----------
+        function computeResponse(a, b) {
+            const omega = 1.0;   // base frequency
+            let tvals = [], xvals = [];
+            let maxX = 0;
+
+            // sample displacement over 0..20 sec
+            for (let i = 0; i <= 200; i++) {
+                let t = i * 0.1;
+                let x = 0;
+                for (let n = 1; n <= 5; n++) {
+                    let F_re = a[n] || 0;
+                    let F_im = -(b[n] || 0);      // because F_c = a - i b
+                    let denom_real = stiff - mass * (n * omega) ** 2;
+                    let denom_imag = damp * (n * omega);
+                    let denom_mag2 = denom_real ** 2 + denom_imag ** 2;
+                    if (denom_mag2 === 0) continue;
+                    let H_real = denom_real / denom_mag2;
+                    let H_imag = -denom_imag / denom_mag2;
+                    let X_re = F_re * H_real - F_im * H_imag;
+                    let X_im = F_re * H_imag + F_im * H_real;
+                    // physical displacement = Re[ X_c e^(i n t) ] = X_re cos(n t) - X_im sin(n t)
+                    x += X_re * Math.cos(n * t) - X_im * Math.sin(n * t);
+                }
+                xvals.push(x);
+                tvals.push(t);
+                if (Math.abs(x) > maxX) maxX = Math.abs(x);
+            }
+
+            // update global for 3D animation (use time-varying value)
+            window.latestDisplacement = xvals[Math.floor(Date.now() / 70 % 200)] || 0;
+
+            // plot force F(t)
+            let forceT = [], forceY = [];
+            for (let i = 0; i <= 200; i++) {
+                let t = i * 0.1;
+                let f = 0;
+                for (let n = 1; n <= 5; n++) f += (a[n]||0)*Math.cos(n*t) + (b[n]||0)*Math.sin(n*t);
+                forceT.push(t); forceY.push(f);
+            }
+            Plotly.react(forcePlotDiv, [{
+                x: forceT, y: forceY, type: 'scatter', mode: 'lines',
+                line: { color: '#ffb45c', width: 2 }, name: 'F(t)'
+            }], { paper_bgcolor: '#101624', plot_bgcolor: '#101624', font: { color: '#b0beec' }, margin: { t: 20, r: 10, b: 30, l: 40 } });
+
+            Plotly.react(responsePlotDiv, [{
+                x: tvals, y: xvals, type: 'scatter', mode: 'lines',
+                line: { color: '#6f9dff', width: 2 }, name: 'x(t)'
+            }], { paper_bgcolor: '#101624', plot_bgcolor: '#101624', font: { color: '#b0beec' }, margin: { t: 20, r: 10, b: 30, l: 40 } });
+
+            ampDisp.innerText = maxX.toFixed(3);
+
+            // fundamental phase (approx)
+            let phase1 = 0;
+            if (a[1] || b[1]) {
+                let F_re = a[1]; let F_im = -b[1];
+                let denom_real = stiff - mass;
+                let denom_imag = damp;
+                let dm2 = denom_real**2 + denom_imag**2;
+                if (dm2 > 0) {
+                    let H_r = denom_real/dm2, H_i = -denom_imag/dm2;
+                    let Xr = F_re*H_r - F_im*H_i;
+                    let Xi = F_re*H_i + F_im*H_r;
+                    phase1 = Math.atan2(Xi, Xr) * 180 / Math.PI;
+                }
+            }
+            phaseDisp.innerText = phase1.toFixed(1);
+
+            // display coefficients
+            let coefText = '';
+            for (let n = 1; n <= 5; n++) coefText += `a${n}=${(a[n]||0).toFixed(2)}  b${n}=${(b[n]||0).toFixed(2)}<br>`;
+            coefListDiv.innerHTML = coefText;
+        }
+
+        function computeAll() {
+            let extracted = extractCoeffsFromExpr(currentForceExpr);
+            computeResponse(extracted.a, extracted.b);
+        }
+
+        // ---------- init 3D with OrbitControls (movable) ----------
+        function init3D() {
+            const width = canvasDiv.clientWidth;
+            const height = canvasDiv.clientHeight;
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0b0f1a);
+
+            camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+            camera.position.set(5, 3, 8);
+            camera.lookAt(2, 0, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(width, height);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            canvasDiv.innerHTML = '';   // clear any leftover
+            canvasDiv.appendChild(renderer.domElement);
+
+            // --- Controls (make 3D movable) ---
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.screenSpacePanning = true;
+            controls.maxPolarAngle = Math.PI / 2; // restrict below horizon
+            controls.target.set(2, 0.5, 0);
+
+            // --- Lighting ---
+            const ambient = new THREE.AmbientLight(0x404060);
+            scene.add(ambient);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+            dirLight.position.set(3, 7, 5);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            const d = 8;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            dirLight.shadow.camera.near = 2;
+            dirLight.shadow.camera.far = 20;
+            scene.add(dirLight);
+
+            // Grid and ground plane
+            const gridHelper = new THREE.GridHelper(12, 20, 0x5a6a9a, 0x2d3860);
+            gridHelper.position.y = -0.5;
+            scene.add(gridHelper);
+
+            const planeMat = new THREE.MeshPhongMaterial({ color: 0x1a2540, emissive: 0x0, transparent: true, opacity: 0.2, side: THREE.DoubleSide });
+            const plane = new THREE.Mesh(new THREE.PlaneGeometry(12, 4), planeMat);
+            plane.rotation.x = -Math.PI / 2;
+            plane.position.y = -0.5;
+            plane.receiveShadow = true;
+            scene.add(plane);
+
+            // --- spring group (coil) ---
+            springGroup = new THREE.Group();
+            const points = [];
+            const steps = 25;
+            for (let i = 0; i <= steps; i++) {
+                let x = i * 0.2;
+                let y = 0.5 * Math.sin(i * 1.2);
+                let z = 0.3 * Math.cos(i * 1.5);
+                points.push(new THREE.Vector3(x, y, z));
+            }
+            const springMat = new THREE.LineBasicMaterial({ color: 0x7a93d1 });
+            const springGeo = new THREE.BufferGeometry().setFromPoints(points);
+            const springLine = new THREE.Line(springGeo, springMat);
+            springGroup.add(springLine);
+            // small spheres along spring
+            for (let j = 0; j < 4; j++) {
+                const sph = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6), new THREE.MeshStandardMaterial({ color: 0xaabefa }));
+                sph.position.set(j * 1.2, 0.5 * Math.sin(j * 2.5), 0.3 * Math.cos(j * 2.2));
+                springGroup.add(sph);
+            }
+            springGroup.position.set(-0.5, 0.5, -0.5);
+            scene.add(springGroup);
+
+            // --- mass cube ---
+            const geo = new THREE.BoxGeometry(1.2, 1.2, 1.2);
+            const mat = new THREE.MeshStandardMaterial({ color: 0x5f8aff, emissive: 0x102040, roughness: 0.3, metalness: 0.2 });
+            cube = new THREE.Mesh(geo, mat);
+            cube.castShadow = true;
+            cube.receiveShadow = true;
+            cube.position.set(2.5, 0.2, 0);
+            scene.add(cube);
+
+            // anchor sphere
+            const anchor = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16), new THREE.MeshStandardMaterial({ color: 0xc2b0ff }));
+            anchor.position.set(-0.8, 0.5, 0);
+            scene.add(anchor);
+
+            // connecting line
+            scene.add(new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.8, 0.5, 0), new THREE.Vector3(-0.5, 0.5, 0)]),
+                new THREE.LineBasicMaterial({ color: 0xa0b0ee })
+            ));
+
+            // animation loop
+            function animate() {
+                requestAnimationFrame(animate);
+
+                // update cube position based on computed displacement
+                if (cube && window.latestDisplacement !== undefined) {
+                    cube.position.x = 2.5 + window.latestDisplacement * 1.2;
+                }
+                if (springGroup) {
+                    let stretch = 1.0 + (window.latestDisplacement || 0) * 0.6;
+                    springGroup.scale.x = Math.max(0.4, stretch);
+                }
+
+                controls.update(); // for damping
+                renderer.render(scene, camera);
+            }
+            animate();
+
+            window.addEventListener('resize', () => {
+                if (!camera || !renderer) return;
+                const nw = canvasDiv.clientWidth;
+                const nh = canvasDiv.clientHeight;
+                renderer.setSize(nw, nh);
+                camera.aspect = nw / nh;
+                camera.updateProjectionMatrix();
+            });
+        }
+
+        // ---------- event listeners ----------
+        mInp.addEventListener('input', (e) => { mass = parseFloat(e.target.value) || 2; updateCoefIndicator(); computeAll(); });
+        cInp.addEventListener('input', (e) => { damp = parseFloat(e.target.value) || 0.8; updateCoefIndicator(); computeAll(); });
+        kInp.addEventListener('input', (e) => { stiff = parseFloat(e.target.value) || 12; updateCoefIndicator(); computeAll(); });
+
+        parseBtn.addEventListener('click', () => {
+            currentForceExpr = fInput.value;
+            computeAll();
+        });
+
+        applySliders.addEventListener('click', () => {
+            let a = [0,0,0,0,0,0], b = [0,0,0,0,0,0];
+            a[1] = parseFloat(a1s.value);
+            b[2] = parseFloat(b2s.value);
+            a[3] = parseFloat(a3s.value);
+            let expr = `${a[1].toFixed(2)}*cos(1*t) + ${b[2].toFixed(2)}*sin(2*t) + ${a[3].toFixed(2)}*cos(3*t)`;
+            fInput.value = expr;
+            currentForceExpr = expr;
+            computeAll();
+        });
+
+        resetBtn.addEventListener('click', () => {
+            fInput.value = '5*cos(2*t) + 2*sin(4*t) + 1.5*cos(6*t)';
+            currentForceExpr = fInput.value;
+            computeAll();
+        });
+
+        function updateSliderLabels() {
+            a1val.innerText = a1s.value;
+            b2val.innerText = b2s.value;
+            a3val.innerText = a3s.value;
+        }
+        a1s.addEventListener('input', updateSliderLabels);
+        b2s.addEventListener('input', updateSliderLabels);
+        a3s.addEventListener('input', updateSliderLabels);
+        updateSliderLabels();
+
+        // initial calls
+        updateCoefIndicator();
+        computeAll();
+
+        // start 3D after page load
+        window.addEventListener('load', () => { setTimeout(() => { init3D(); }, 120); });
+    })();
+</script>
+</body>
+</html>
